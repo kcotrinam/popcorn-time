@@ -1,6 +1,7 @@
 import { Router, type Router as RouterType } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { csrfProtection } from '../../middlewares/csrf.js';
+import { requireAuthentication } from '../../middlewares/require-authentication.js';
 import { validateRequest } from '../../middlewares/validate-request.js';
 import { authController } from './auth.controller.js';
 import {
@@ -77,6 +78,6 @@ export function createAuthRouter(): RouterType {
     validateRequest({ body: resetPasswordSchema }),
     authController.resetPassword,
   );
-  router.get('/users/me', authController.me);
+  router.get('/users/me', requireAuthentication, authController.me);
   return router;
 }

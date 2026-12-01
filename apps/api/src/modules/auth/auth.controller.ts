@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { env } from '../../config/index.js';
 import { csrfCookieName, setCsrfCookie } from '../../middlewares/csrf.js';
+import { getAuthenticatedUser } from '../../middlewares/require-authentication.js';
 import { authService } from './auth.service.js';
 
 const accessCookie = 'pt_access';
@@ -84,6 +85,6 @@ export const authController: AuthController = {
   }) satisfies RequestHandler,
   me: (async (req, res) =>
     res.json({
-      user: await authService.authenticate(req.cookies?.[accessCookie] as string | undefined),
+      user: getAuthenticatedUser(req),
     })) satisfies RequestHandler,
 };
