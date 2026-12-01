@@ -3,11 +3,13 @@ import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import {
+  Alert,
   alpha,
   Box,
   Button,
   Chip,
   Paper,
+  Portal,
   Snackbar,
   Stack,
   Tooltip,
@@ -30,7 +32,10 @@ export function CatalogCard({
 }) {
   const detailPath = `/explore/${item.mediaType}/${item.externalId}`;
   const queryClient = useQueryClient();
-  const [message, setMessage] = useState<string>();
+  const [feedback, setFeedback] = useState<{
+    message: string;
+    severity: 'success' | 'error';
+  }>();
   const [justAdded, setJustAdded] = useState(false);
   const isInLibrary = Boolean(membership || justAdded);
   const add = useMutation({
@@ -44,13 +49,18 @@ export function CatalogCard({
       void queryClient.invalidateQueries({ queryKey: ['library'] });
       void queryClient.invalidateQueries({ queryKey: ['library-membership'] });
       setJustAdded(true);
-      setMessage(
-        result.created
+      setFeedback({
+        message: result.created
           ? `${item.title} was added to Pending.`
           : `${item.title} is already in your library.`,
-      );
+        severity: 'success',
+      });
     },
-    onError: () => setMessage(`We could not add ${item.title}. Please try again.`),
+    onError: () =>
+      setFeedback({
+        message: `We could not add ${item.title}. Please try again.`,
+        severity: 'error',
+      }),
   });
 
   return (
@@ -239,12 +249,25 @@ export function CatalogCard({
           {[item.releaseYear, mediaLabels[item.mediaType]].filter(Boolean).join(' · ')}
         </Typography>
       </Stack>
-      <Snackbar
-        open={Boolean(message)}
-        autoHideDuration={5000}
-        onClose={() => setMessage(undefined)}
-        message={message}
-      />
+      <Portal>
+        <Snackbar
+          open={Boolean(feedback)}
+          autoHideDuration={5000}
+          onClose={() => setFeedback(undefined)}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        >
+          {feedback ? (
+            <Alert
+              onClose={() => setFeedback(undefined)}
+              severity={feedback.severity}
+              variant="filled"
+              sx={{ width: '100%' }}
+            >
+              {feedback.message}
+            </Alert>
+          ) : undefined}
+        </Snackbar>
+      </Portal>
     </Paper>
   );
 }
