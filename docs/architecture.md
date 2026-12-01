@@ -38,7 +38,7 @@ Most database-backed features follow:
 Router → Controller → Service → Repository → Prisma
 ```
 
-Controllers translate HTTP input and output. Services own business decisions. Repositories own persistence queries and transactions. This is the prevailing convention, not a claim that every existing module already has the same shape:
+Controllers translate HTTP input and output. Authentication middleware verifies the session once and attaches the authenticated user to the request for protected controllers. Services own business decisions. Repositories own persistence queries and transactions. This is the prevailing convention, not a claim that every existing module already has the same shape:
 
 - Shared Plans currently performs Prisma operations directly in its service because its lifecycle is transaction-heavy.
 - Catalog uses a service, TMDB client, cache, and pure response normalizers; its `catalog.repository.ts` is a normalizer rather than a database repository.
