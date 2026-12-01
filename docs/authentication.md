@@ -19,6 +19,8 @@ Both are HttpOnly, SameSite=Lax cookies. The `Secure` attribute is environment-c
 
 Only a hash of each refresh token is stored. Refresh rotation records the replacement session. Reuse of a revoked or replaced token revokes the entire session family. Logout revokes only the current refresh session. A successful password reset revokes every active session for the user.
 
+Refresh rotation is one database transaction: it creates the replacement and conditionally consumes the current session together. If concurrent requests attempt to rotate the same token, only one may replace it; detection of the losing reuse revokes the active family. Email verification consumes its token and verifies the account atomically. Password reset consumes its token, changes the password, and revokes all active sessions atomically. Tokens are claimed with conditional database updates so two requests cannot both use the same single-use token.
+
 Production startup rejects the repository's development-only JWT signing value. A deployment must supply an unpredictable `JWT_ACCESS_SECRET` of at least 32 characters.
 
 ## CSRF and origins

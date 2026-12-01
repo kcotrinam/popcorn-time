@@ -1,10 +1,14 @@
 import { ThemeProvider, createTheme } from '@mui/material';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogCard as CatalogCardModel } from '@popcorn-time/shared';
+import { addToLibrary } from '@/features/library/library.api';
 import { CatalogCard } from './catalog-card';
+
+vi.mock('@/features/library/library.api', () => ({ addToLibrary: vi.fn() }));
+const addToLibraryMock = addToLibrary as ReturnType<typeof vi.fn>;
 
 const item: CatalogCardModel = {
   provider: 'tmdb',
@@ -35,6 +39,8 @@ function renderCard() {
 }
 
 describe('CatalogCard', () => {
+  afterEach(() => vi.clearAllMocks());
+
   it('provides a Details action for the catalog detail route', () => {
     renderCard();
 
@@ -97,5 +103,29 @@ describe('CatalogCard', () => {
     expect(container.querySelector('.catalog-card-overlay')).toBeInTheDocument();
     expect(container.querySelector('.catalog-card-actions')).toBeInTheDocument();
     expect(posterLink).toHaveFocus();
+  });
+
+  it('renders a success snackbar outside the card when adding to pending succeeds', async () => {
+    addToLibraryMock.mockResolvedValueOnce({ created: true, item: {} });
+    renderCard();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add The Batman to pending' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The Batman was added to Pending.');
+    expect(alert.closest('article')).toBeNull();
+    expect(alert).toHaveClass('MuiAlert-filledSuccess');
+  });
+
+  it('renders an error snackbar outside the card when adding to pending fails', async () => {
+    addToLibraryMock.mockRejectedValueOnce(new Error('Network error'));
+    renderCard();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add The Batman to pending' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('We could not add The Batman. Please try again.');
+    expect(alert.closest('article')).toBeNull();
+    expect(alert).toHaveClass('MuiAlert-filledError');
   });
 });

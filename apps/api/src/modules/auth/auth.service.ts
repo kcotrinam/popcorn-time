@@ -105,15 +105,13 @@ export const authService = {
     return generic;
   },
   async verifyEmail(token: string) {
-    const record = await authRepository.findVerificationToken(tokenHash(token));
-    if (!record || record.usedAt || record.expiresAt <= new Date())
+    const consumed = await authRepository.consumeVerificationToken(tokenHash(token), new Date());
+    if (!consumed)
       throw new AppError(
         400,
         ErrorCode.VALIDATION_ERROR,
         'Verification link is invalid or expired',
       );
-    await authRepository.useVerificationToken(record.id);
-    if (!record.user.emailVerifiedAt) await authRepository.verifyUser(record.userId);
   },
   async login(email: string, password: string, context: { ip?: string; userAgent?: string }) {
     const user = await authRepository.findUserByEmail(normalizeEmail(email));
@@ -149,16 +147,27 @@ export const authService = {
     };
   },
   async refresh(refresh: string, context: { ip?: string; userAgent?: string }) {
-    const session = await authRepository.findSession(tokenHash(refresh));
-    if (!session || session.expiresAt <= new Date())
+    const now = new Date();
+    const nextRefresh = rawToken();
+    const result = await authRepository.rotateSession(
+      tokenHash(refresh),
+      {
+        tokenHash: tokenHash(nextRefresh),
+        expiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+        ipAddress: context.ip,
+        userAgent: context.userAgent,
+      },
+      now,
+    );
+    if (result.status === 'invalid')
       throw new AppError(401, ErrorCode.UNAUTHORIZED, 'Session is invalid');
-    if (session.revokedAt || session.replacedById) {
-      await authRepository.revokeFamily(session.familyId);
+    if (result.status === 'reused')
       throw new AppError(401, ErrorCode.UNAUTHORIZED, 'Session is invalid');
-    }
-    const next = await this.createSession(session.user, context, session.familyId);
-    await authRepository.replaceSession(session.id, next.session.id);
-    return next;
+    return {
+      accessToken: await accessToken(result.user),
+      refreshToken: nextRefresh,
+      user: safeUser(result.user),
+    };
   },
   async logout(refresh?: string) {
     if (!refresh) return;
@@ -179,12 +188,18 @@ export const authService = {
     return generic;
   },
   async resetPassword(token: string, password: string) {
-    const record = await authRepository.findResetToken(tokenHash(token));
-    if (!record || record.usedAt || record.expiresAt <= new Date())
+    const resetTokenHash = tokenHash(token);
+    if (!(await authRepository.isResetTokenUsable(resetTokenHash, new Date())))
       throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'Reset link is invalid or expired');
-    await authRepository.useResetToken(record.id);
-    await authRepository.updatePassword(record.userId, await this.hashPassword(password));
-    await authRepository.revokeUserSessions(record.userId);
+
+    const passwordHash = await this.hashPassword(password);
+    const completed = await authRepository.completePasswordReset(
+      resetTokenHash,
+      passwordHash,
+      new Date(),
+    );
+    if (!completed)
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'Reset link is invalid or expired');
   },
   async authenticate(access: string | undefined) {
     if (!access) throw new AppError(401, ErrorCode.UNAUTHORIZED, 'Authentication required');

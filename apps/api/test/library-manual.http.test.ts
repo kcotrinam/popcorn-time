@@ -64,6 +64,7 @@ describe('manual library HTTP', () => {
     expect(response.status).toBe(201);
     expect(response.body.item).toMatchObject({ provider: 'manual', externalId: null });
     expect(libraryService.createManual).toHaveBeenCalledWith('user-a', body);
+    expect(authService.authenticate).toHaveBeenCalledTimes(1);
   });
 
   it('accepts an HTTPS poster and both initial statuses', async () => {
@@ -102,6 +103,14 @@ describe('manual library HTTP', () => {
       new AppError(401, ErrorCode.UNAUTHORIZED, 'Authentication required'),
     );
     expect((await postManual()).status).toBe(401);
+    expect(libraryService.createManual).not.toHaveBeenCalled();
+  });
+
+  it('returns the authenticated profile after checking the session once', async () => {
+    const response = await request(app).get('/api/v1/users/me');
+    expect(response.status).toBe(200);
+    expect(response.body.user).toEqual({ id: 'user-a' });
+    expect(authService.authenticate).toHaveBeenCalledTimes(1);
   });
 
   it('returns typed catalog conflicts from the protected manual endpoint', async () => {
