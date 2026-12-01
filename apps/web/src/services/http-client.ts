@@ -10,6 +10,7 @@ export class HttpError extends Error {
   }
 }
 let csrfToken: string | undefined;
+let refreshPromise: Promise<boolean> | undefined;
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
 
 function requiresCsrf(path: string, method: string): boolean {
@@ -43,11 +44,27 @@ function withQuery(path: string, query?: QueryParams): string {
   return search ? `${path}?${search}` : path;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function refreshSession(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        await request('/auth/refresh', { method: 'POST' }, false);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        refreshPromise = undefined;
+      }
+    })();
+  }
+  return refreshPromise;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, allowRefresh = true): Promise<T> {
   const method = init.method ?? 'GET';
   const csrfRequired = requiresCsrf(path, method);
   if (csrfRequired && !csrfToken)
-    csrfToken = (await request<{ csrfToken: string }>('/auth/csrf')).csrfToken;
+    csrfToken = (await request<{ csrfToken: string }>('/auth/csrf', {}, false)).csrfToken;
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
     credentials: 'include',
@@ -58,6 +75,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     },
   });
   if (!response.ok) {
+    if (response.status === 401 && allowRefresh && !path.startsWith('/auth/')) {
+      const refreshed = await refreshSession();
+      if (refreshed) return request<T>(path, init, false);
+    }
     const body: unknown = await response.json().catch(() => undefined);
     const error =
       typeof body === 'object' && body !== null && 'error' in body
